@@ -2,12 +2,6 @@
 
 **Your devices are one computer environment.**
 
-> Draft of the README of `GeneralKnowledge/relay`. It lives in ixOS until
-> the move ([migration/ixos-extraction.md](migration/ixos-extraction.md)),
-> which puts it at the root of the new repository. Its links are relative
-> to `docs/` while it is here; the move's "Stand alone" commit prefixes
-> them with `docs/`.
-
 Relay is a personal distributed computer environment. Your laptop, your
 desktop, a home server, a remote machine and your iPhone each keep their
 own operating system and stay usable on their own. Relay runs across them
@@ -22,10 +16,10 @@ a record of all of it that survives disconnections and restarts.
   another.
 - Direct, encrypted connections between your devices (iroh), relayed only
   when a direct path doesn't exist.
-- Resources that a device advertises and **enforces itself**: advertised
-  capacity is never permission to use it.
-- Tasks with an id, a budget, inputs, outputs, a permission, a lifecycle and
-  a recorded outcome.
+- *(Planned, M2)* Resources that a device advertises and **enforces
+  itself**: advertised capacity is never permission to use it.
+- *(Planned, M3 and M4; parts in review)* Tasks with an id, a budget,
+  inputs, outputs, a permission, a lifecycle and a recorded outcome.
 - A management experience: CLI and desktop first, then an iPhone client
   for monitoring and administration.
 
@@ -63,13 +57,13 @@ a record of all of it that survives disconnections and restarts.
 | `crates/messaging` | The chat engine, chat server and its terminal client (from ixOS's Chat) |
 | `apps/relay-iphone` | The SwiftUI iPhone app (built with ixOS's `forge`, hosted in Device Lab) |
 | `apps/relay-android` | The Android app |
-| `docs/` | [Architecture](architecture/overview.md), [security](security/threat-model.md), the [roadmap](roadmap.md), and the history of each part |
+| `docs/` | [Architecture](docs/architecture/overview.md), [security](docs/security/threat-model.md), the [roadmap](docs/roadmap.md), and the history of each part |
 | `verification/` | Lean models |
 | `research/` | Spikes |
 
 Later, when there is a reason: `apps/relay-daemon`, `apps/relay-cli`,
 `apps/relay-desktop`, and the subsystem crates in
-[the overview](architecture/overview.md#the-code). Not before.
+[the overview](docs/architecture/overview.md#the-code). Not before.
 
 ## Status
 
@@ -77,7 +71,7 @@ Relay began on 2026-11-14 as an example app in
 [ixOS](https://github.com/GeneralKnowledge/ixOS), absorbed ixOS's Chat on
 2026-11-17, and passed its 1.0 foundations run on an iPhone and a Linux
 laptop on 2026-11-21. Its history came with it. The current milestone is in
-the [roadmap](roadmap.md).
+the [roadmap](docs/roadmap.md).
 
 ## Building
 

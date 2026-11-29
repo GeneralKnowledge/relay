@@ -20,7 +20,7 @@ iroh and reuse Chat's views). On 2026-11-16 that hardened into "Relay takes
 nothing from Chat": Relay's messages (brief PR 4) get their own small
 engine, and a shared messaging library would first have to move into the
 framework. That rule exists because apps never depend on each other
-([areas.md](../../../docs/areas.md)), not because the two products should
+([areas.md](https://github.com/GeneralKnowledge/ixOS/blob/main/docs/areas.md)), not because the two products should
 stay apart.
 
 ## Recommendation: yes, Relay absorbs Chat

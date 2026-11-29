@@ -2,7 +2,7 @@
 
 Relay's own Rust core (`examples/relay/rust`), **unchanged**, under a Compose app on Android.
 It is being brought to parity with the iPhone app in stages; the gap list and the order are in
-[relay-android.md](../relay/docs/relay-android.md). Results come from Linux tests and the CI
+[relay-android.md](../../docs/relay-android.md). Results come from Linux tests and the CI
 emulator: nothing has run on a physical Android phone yet.
 
 Done: stage 1, the Devices experience. Send files or photos with a word code, receive with one,

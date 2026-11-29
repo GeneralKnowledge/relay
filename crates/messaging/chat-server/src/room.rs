@@ -52,7 +52,7 @@ const WRONG_CODES_PER_MINUTE: usize = 20;
 const CODE_WORDS: usize = 4;
 
 static WORDS: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| {
-    include_str!("../../../rust/src/eff_short_wordlist_1.txt")
+    include_str!("../../../core/src/eff_short_wordlist_1.txt")
         .lines()
         .filter(|l| !l.starts_with('#') && !l.is_empty() && !l.contains('-'))
         .collect()

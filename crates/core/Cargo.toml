@@ -36,24 +36,24 @@ server = []
 [dependencies]
 # The application runtime: one core per process, serial commands, revisions,
 # lifecycle, cancellation, shutdown (docs/app-model-review.md).
-forge-app = { path = "../../../crates/forge-app" }
-forge-runtime = { path = "../../../crates/forge-runtime" }
+forge-app = { git = "https://github.com/GeneralKnowledge/ixOS", rev = "c230eae78679cb0329fc50c1bae9f40c34e1ca32" }
+forge-runtime = { git = "https://github.com/GeneralKnowledge/ixOS", rev = "c230eae78679cb0329fc50c1bae9f40c34e1ca32" }
 # Random bytes for the device key, ids and word codes.
 getrandom = "0.3"
 # Relay's record (devices, history) is one JSON document; received files are
 # kept only if their SHA-256 matches what the sender announced.
 # Messaging's assistant keeps its conversations in SQLite (assistant.db).
-forge-storage = { path = "../../../crates/forge-storage", features = ["hash", "sqlite"] }
+forge-storage = { git = "https://github.com/GeneralKnowledge/ixOS", rev = "c230eae78679cb0329fc50c1bae9f40c34e1ca32", features = ["hash", "sqlite"] }
 # Must match the uniffi-bindgen Forge generates bindings with.
 uniffi = "=0.32.2"
 # Forge AI: the request shape a device asks another device's language model
 # with, and the model interface the asked device answers through.
 # Messaging keeps its account in the Keychain and makes its requests (the
 # live stream too) through URLSession.
-forge-services = { path = "../../../crates/forge-services", features = ["ai", "http"] }
+forge-services = { git = "https://github.com/GeneralKnowledge/ixOS", rev = "c230eae78679cb0329fc50c1bae9f40c34e1ca32", features = ["ai", "http"] }
 # Messaging's chat server client, and the `relay serve-ai` command's
 # requests to an OpenAI-compatible server.
-forge-net = { path = "../../../crates/forge-net", features = ["ureq"] }
+forge-net = { git = "https://github.com/GeneralKnowledge/ixOS", rev = "c230eae78679cb0329fc50c1bae9f40c34e1ca32", features = ["ureq"] }
 # Messaging's engine (../messaging/chat-core): conversations, the outbox,
 # the store, the live stream from a chat server.
 chat-core = { path = "../messaging/chat-core", features = ["ureq"] }

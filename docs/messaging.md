@@ -49,7 +49,7 @@ platform (the Keychain adapter, notifications, the scene lifecycle).
    make chat-cli ARGS="send-file general ~/note.m4a"  # shows on the phone as a voice message
    ```
 
-The full device check is [ACCEPTANCE.md](../ACCEPTANCE.md).
+The full device check is [ACCEPTANCE.md](../apps/relay-iphone/ACCEPTANCE.md).
 
 On a Mac you can also open `Xcode/Chat.xcodeproj`, or run it on the desktop
 with `swift run --package-path examples/relay Chat` (after
@@ -105,7 +105,7 @@ with `swift run --package-path examples/relay Chat` (after
   and playback are Forge's optional audio module, not Chat code.
 - **Lifecycle.** In the background Rust closes every room connection; back in
   the foreground it reconnects them and catches up, and the list refreshes.
-- **A private assistant on the phone (L1, [local-ai.md](../../../docs/local-ai.md)).**
+- **A private assistant on the phone (L1, [local-ai.md](https://github.com/GeneralKnowledge/ixOS/blob/main/docs/local-ai.md)).**
   The Assistant tab (and a button on the sign-up screen, so no account is
   needed) chats with Apple's on-device model through Foundation Models: the
   plain assistant, or the test characters Leo and Mia. Answers stream in, Stop

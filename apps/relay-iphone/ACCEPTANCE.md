@@ -1,6 +1,6 @@
 # Messaging acceptance report (formerly Chat)
 
-Chat merged into Relay on 2026-11-17 ([relay-chat-merge.md](docs/relay-chat-merge.md)); this is its acceptance history, now Relay's messaging. Relay's transfer checks are in [README.md](README.md) and the capability ledger.
+Chat merged into Relay on 2026-11-17 ([relay-chat-merge.md](../../docs/relay-chat-merge.md)); this is its acceptance history, now Relay's messaging. Relay's transfer checks are in [README.md](README.md) and the capability ledger.
 
 What has been checked, where, and what is still to do, per milestone. Results are kept apart by kind: **automated** (CI on every PR), **local build** (by hand on a development machine) and **physical device** (an iPhone, run by Reuben). A device step is marked done only when it was actually performed and reported. Simulator screenshots are review aids, never acceptance results.
 
@@ -213,7 +213,7 @@ Record for each run: iPhone model, iOS version, xtool version, commit, and anyth
 
 ## L1: On-device assistant
 
-L1 adds the Assistant (design: [local-ai.md](../../docs/local-ai.md), "L1 as built"): private conversations with Apple's on-device model through Foundation Models, with the plain assistant or the test characters Leo and Mia, streaming, a Stop that ends the model's work, and history kept on the phone in `assistant.db`. It needs no account and no chat server. Device results are Reuben's reports; nothing here is marked done until he reported it.
+L1 adds the Assistant (design: [local-ai.md](https://github.com/GeneralKnowledge/ixOS/blob/main/docs/local-ai.md), "L1 as built"): private conversations with Apple's on-device model through Foundation Models, with the plain assistant or the test characters Leo and Mia, streaming, a Stop that ends the model's work, and history kept on the phone in `assistant.db`. It needs no account and no chat server. Device results are Reuben's reports; nothing here is marked done until he reported it.
 
 ### Automated and local
 

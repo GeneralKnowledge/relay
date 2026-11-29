@@ -7,7 +7,7 @@ min_sdk = 26
 abis = ["arm64-v8a", "x86_64"]
 
 [rust]
-# A thin crate that links Relay's own core (examples/relay/rust).
+# A thin crate that links Relay's own core (crates/core).
 path = "rust"
 
 [build]

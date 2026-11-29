@@ -3,11 +3,11 @@
 Status: **proposed** (2026-11-17); its three [decisions](#decisions-reuben-2026-11-17) agreed by Reuben the same day. This is the
 experience specification for sending and receiving in Relay, from first
 launch to the tenth time. It is Phase 4's first product journey in the
-[experience research](../../../docs/research/experience/README.md), and it
+[experience research](https://github.com/GeneralKnowledge/ixOS/blob/main/docs/research/experience/README.md), and it
 turns the research into one design instead of a list of tickets:
 
-- the [LocalSend audit](../../../docs/research/experience/references/localsend.md) (#288);
-- the [four transfer apps](../../../docs/research/experience/references/relay-transfer-peers.md) (#297), and Reuben's review of it;
+- the [LocalSend audit](https://github.com/GeneralKnowledge/ixOS/blob/main/docs/research/experience/references/localsend.md) (#288);
+- the [four transfer apps](https://github.com/GeneralKnowledge/ixOS/blob/main/docs/research/experience/references/relay-transfer-peers.md) (#297), and Reuben's review of it;
 - Reuben's six questions (2026-11-17): what the first screen offers, how
   discovery works, when the receiver accepts, how trust is shown, what
   happens on interruption, and how to repeat a transfer.

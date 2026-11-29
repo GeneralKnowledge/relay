@@ -74,7 +74,7 @@ value first; each starts when the one before has merged.
 | Security | App lock with Face ID | 4 (`BiometricPrompt` adapter) |
 | Sites | Can Open My Site (the grant) | **1** |
 | Sites | Open a trusted device's site in the app | 5 (`WebView` with `shouldInterceptRequest` calling `fetch_site`) |
-| Assistant | Apple's on-device model; asking another device's model | Shown as unavailable in 2; a model waits for the Android AI stage ([android-local-ai.md](../../../docs/research/android-local-ai.md)) |
+| Assistant | Apple's on-device model; asking another device's model | Shown as unavailable in 2; a model waits for the Android AI stage ([android-local-ai.md](https://github.com/GeneralKnowledge/ixOS/blob/main/docs/research/android-local-ai.md)) |
 | Diagnostics | Memory readout on the Send sheet | Not planned (an iPhone test aid) |
 
 Not in any stage yet: a home-screen share target ("Send with Relay" from
@@ -140,7 +140,7 @@ stage).
 The Kotlin host (`ForgeHost`), the ForgeAppKit counterparts (`kit/`) and the
 theme are copied from Pocket Library's Android app. Relay is the second
 Android app, so this is the real second use that the [framework
-principles](../../../docs/architecture.md#framework-principles) ask for:
+principles](https://github.com/GeneralKnowledge/ixOS/blob/main/docs/architecture.md#framework-principles) ask for:
 moving them into a shared Android ForgeKit is a follow-up PR once stage 1 has
 merged, not part of it. `scripts/android-tokens.py` writes the theme tokens
 for both apps, so they can't drift.

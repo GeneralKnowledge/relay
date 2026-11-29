@@ -504,7 +504,7 @@ focused PRs, each with one acceptance condition:
 
 ## Verification
 
-Following the rule in [foundation-review.md](../../../docs/foundation-review.md#where-lean-helps-and-where-it-does-not)
+Following the rule in [foundation-review.md](https://github.com/GeneralKnowledge/ixOS/blob/main/docs/foundation-review.md#where-lean-helps-and-where-it-does-not)
 (Reuben, 2026-11-14: Relay is a place where Lean verification is useful and
 needed): Lean for small protocols whose properties must hold for every
 interleaving, tests for the rest.
@@ -520,7 +520,7 @@ interleaving, tests for the rest.
 
 Models live in `verification/relay/`, outside the Cargo workspace, with a
 CI job once a proof exists. The current order (2026-11-28) is in
-[unsafe-and-verification.md](../../../docs/research/unsafe-and-verification.md#the-plan-cheapest-and-most-useful-first):
+[unsafe-and-verification.md](https://github.com/GeneralKnowledge/ixOS/blob/main/docs/research/unsafe-and-verification.md#the-plan-cheapest-and-most-useful-first):
 property tests of trust and the mailbox rules first, then Lean for revocation
 across devices and for delivery. Each model names the Rust function it describes,
 and a test checks the code against the model's transitions, so they don't

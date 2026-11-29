@@ -1,6 +1,11 @@
 # Moving Relay into its own repository
 
-Status: **plan, awaiting Reuben's go.** No code moves until he says so.
+Status (2026-11-29): **preparing, ixOS untouched.** Reuben created
+`GeneralKnowledge/relay` (public) and chose "prepare now, switch after
+merges": the imported history and the "Stand alone" commit live on the
+preview branch `claude/project-thread-9265a1` there. At the switch, the
+filter runs again on ixOS main (with the Workshop stack merged), the
+"Stand alone" commit is replayed on top, and that becomes `main`.
 Requested 2026-11-29: Relay leaves `examples/relay` for a new
 `GeneralKnowledge/relay` repository, and ixOS becomes one of its clients.
 
@@ -128,9 +133,23 @@ Relay finds the framework:
   Apache-2.0, as now), `rust-toolchain.toml` (1.91, iroh's minimum),
   CI workflows copied from ixOS's Relay jobs.
 
-No Relay source file changes. Bindings in `apps/relay-iphone/Generated` stay
-as they are; `forge bindings generate` is run once against the pinned ixOS
-to prove they match.
+Paths the new home forces, found while making the preview build (each a
+one-line edit; nothing else in `crates/` or `apps/` changes):
+
+- `crates/messaging/chat-server/src/room.rs`: the word list's
+  `include_str!` path (`../../../rust/src/` becomes `../../../core/src/`).
+- `apps/relay-iphone/Xcode/Relay.xcodeproj`: the build phase's
+  `REPO_ROOT` (ixOS's scripts) is `$FORGE_WORKSPACE` instead of three
+  folders up.
+- `apps/relay-iphone/Package.swift`: ForgeKit from `$FORGE_WORKSPACE/forgekit`
+  when that is set, else the ForgeKit release.
+- Markdown links into ixOS (57 of them) become GitHub links to ixOS
+  `main`; links between moved files become their new relative paths.
+  `scripts/check-doc-links.sh` runs in CI.
+
+Bindings in `apps/relay-iphone/Generated` stay as they are;
+`forge bindings generate` is run once against the pinned ixOS to prove they
+match.
 
 ## 4. How ixOS consumes Relay
 
@@ -148,7 +167,8 @@ consumer local and almost every path the same:
 | `examples/device-lab/forge.toml` | `"../relay"` -> `"../relay/apps/relay-iphone"` in `[host] apps` |
 | `Makefile` | chat-server / chat-cli / relay-android targets point into the submodule, or move to the relay repo |
 | CI (`rust.yml`, `android.yml`, `lean.yml`, `ci-macos.sh`, `test-swift-host.sh`, `forge check`) | Relay's own jobs removed (they run in the relay repo); `actions/checkout` gets `submodules: true` where Device Lab builds |
-| `scripts/check-app-parity.sh`, `docs/app-parity.toml` | Keep checking `examples/relay` when it is checked out (see risks) |
+| `scripts/check-app-parity.sh`, `docs/app-parity.toml` | The script finds apps as `examples/*/Package.swift` with Rust in `rust/`, so after the move it would stop seeing Relay and fail on the `relay` lag entry ("unknown app"). The switch PR teaches it one more place: an app folder may name its package elsewhere (`relay` -> `examples/relay/apps/relay-iphone`), and its Rust comes from that app's `forge.toml` `[rust] path`. When the submodule isn't checked out, Relay's rules and lag entries are skipped with a printed notice instead of failing; CI checks the submodule out, so there they run |
+| `scripts/check-ios-xtool.sh` | `--ref` makes or reuses a worktree, and neither `git worktree add` nor `checkout` fills submodules: add `git -C "$wt" submodule update --init --recursive` after the checkout, so a `--ref` build of Device Lab finds Relay at that commit |
 | `docs/areas.md`, `docs/boundaries.toml`, `examples/README.md`, `README.md`, ledger records, links in docs | Point at the relay repository |
 | `examples/relay`, `examples/relay-android`, `verification/relay`, `docs/design/RELAY_DESIGN_SPEC.md` | Deleted (now in the relay repo) |
 
@@ -212,10 +232,9 @@ two-device compute milestone starts.**
 
 ## 7. Steps
 
-0. **Reuben:** say go; create an **empty** `GeneralKnowledge/relay` on
-   GitHub (no README, licence or .gitignore, so the imported history is the
-   first commit); choose its visibility (see risks); add it to this
-   project's repositories. An agent cannot create the repository.
+0. ~~**Reuben:** create an empty `GeneralKnowledge/relay`, choose its
+   visibility, add it to the project.~~ Done 2026-11-29 (public). Still
+   his: the go for the switch (steps 2 to 5).
 1. Cut ForgeKit 0.8.0 from ixOS main and update `forge-release.toml` (ixOS
    PR, CI, merge).
 2. Land or mark for carrying each open Relay PR (section 5). Announce the
@@ -243,7 +262,7 @@ two-device compute milestone starts.**
 | Two copies of a forge crate in Device Lab (path and git) give duplicate symbols | The `[patch]` in Device Lab maps the git crates to the local paths; checked by the step 4 build |
 | SwiftPM rejects `forgekit` by path (Device Lab) and by URL (Relay) | A root package's path dependency overrides the same package by URL; checked by the step 4 build. Fallback: Relay's `Package.swift` takes the path from `FORGE_WORKSPACE` when it is set |
 | Relay's `Generated/` drifts from ixOS's framework adapters | Device Lab builds catch it; fix by regenerating in the relay repo and bumping the submodule |
-| Rule 12 (a framework change moves every app in the same PR) can't reach another repository | `check-app-parity.sh` keeps checking `examples/relay`; a framework PR lists Relay in `docs/app-parity.toml` as lag until the relay repo bumps its pin, as the rule already allows |
+| Rule 12 (a framework change moves every app in the same PR) can't reach another repository | `check-app-parity.sh` keeps checking Relay at `examples/relay/apps/relay-iphone` (section 4); a framework PR lists Relay in `docs/app-parity.toml` as lag until the relay repo bumps its pin, as the rule already allows |
 | A private relay repository can't be fetched by public ixOS's CI | Make it public like ixOS (recommended, it fits "others can build on Relay"), or give ixOS CI a read-only deploy key |
 | Forgetting `--recurse-submodules` gives an empty `examples/relay` | `forge doctor` / the Device Lab build already fails loudly on a missing hosted app; README and AGENTS.md say to run `git submodule update --init` |
 | The move turns into a redesign | The "Stand alone" PR is reviewed against one rule: no file under `crates/` or `apps/` changes except dependency and path lines |

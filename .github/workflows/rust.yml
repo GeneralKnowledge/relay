@@ -1,0 +1,61 @@
+name: Rust
+
+# Docs-only changes skip CI entirely.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", "LICENSE*"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**", "LICENSE*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The ixOS commit Relay builds on. Must equal the `rev` in every
+  # Cargo.toml (checked below); bump them together (AGENTS.md rule 8).
+  IXOS_REV: c230eae78679cb0329fc50c1bae9f40c34e1ca32
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Installs the toolchain pinned in rust-toolchain.toml.
+      - name: Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            crates/core -> target
+            crates/messaging -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Every Cargo.toml pins the same ixOS commit
+        run: |
+          bad=$(grep -rhoE 'GeneralKnowledge/ixOS", rev = "[0-9a-f]+"' --include=Cargo.toml . | grep -v "$IXOS_REV" || true)
+          if [ -n "$bad" ]; then echo "Cargo.toml pins differ from IXOS_REV $IXOS_REV:"; echo "$bad"; exit 1; fi
+      - name: relay-core (fmt, clippy, tests)
+        run: |
+          cargo fmt --manifest-path crates/core/Cargo.toml --all -- --check
+          cargo clippy --manifest-path crates/core/Cargo.toml --all-targets --locked -- -D warnings
+          cargo test --manifest-path crates/core/Cargo.toml --locked
+      - name: The relay command and mailbox server build
+        run: cargo build --manifest-path crates/core/Cargo.toml --features cli,server --bins --locked
+      - name: Messaging workspace (fmt, clippy, tests)
+        run: |
+          cargo fmt --manifest-path crates/messaging/Cargo.toml --all -- --check
+          cargo clippy --manifest-path crates/messaging/Cargo.toml --workspace --all-targets --locked -- -D warnings
+          cargo test --manifest-path crates/messaging/Cargo.toml --workspace --locked
+      # forge's scripts come from the pinned ixOS commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GeneralKnowledge/ixOS
+          ref: ${{ env.IXOS_REV }}
+          path: .ixos
+          sparse-checkout: scripts
+      - name: Xcode project layout
+        run: FORGE_WORKSPACE="$PWD/.ixos" .ixos/scripts/validate-xcode-project.sh "$PWD/apps/relay-iphone/Xcode/Relay.xcodeproj/project.pbxproj"

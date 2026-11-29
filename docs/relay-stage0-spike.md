@@ -10,7 +10,7 @@
 [relay-transfer-plan.md](relay-transfer-plan.md) on Linux. The iPhone half
 waits for the laptop, where builds are paused.
 
-Code: [examples/relay/spike](../spike/README.md), about 450
+Code: [examples/relay/spike](../research/stage0-spike/README.md), about 450
 lines, its own workspace, not part of the app.
 
 ## What was built

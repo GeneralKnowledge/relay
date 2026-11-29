@@ -1,10 +1,10 @@
 # Relay design specification
 
 The complete Relay experience this programme works towards. Built on
-[examples/relay/docs/relay-design.md](../../examples/relay/docs/relay-design.md) (Liquid Glass, #438) and the
-behaviour in the [Relay audit](../../examples/relay/docs/relay-audit-2026-11.md). Tokens:
-[DESIGN_TOKENS.md](DESIGN_TOKENS.md#3-relay-tokens-app-local-proposed-relaycolors-relaymetrics). References:
-[DESIGN_REFERENCES.md](DESIGN_REFERENCES.md#relay-references).
+[examples/relay/docs/relay-design.md](../relay-design.md) (Liquid Glass, #438) and the
+behaviour in the [Relay audit](../relay-audit-2026-11.md). Tokens:
+[DESIGN_TOKENS.md](https://github.com/GeneralKnowledge/ixOS/blob/main/docs/design/DESIGN_TOKENS.md#3-relay-tokens-app-local-proposed-relaycolors-relaymetrics). References:
+[DESIGN_REFERENCES.md](https://github.com/GeneralKnowledge/ixOS/blob/main/docs/design/DESIGN_REFERENCES.md#relay-references).
 
 ## Identity
 
@@ -117,4 +117,4 @@ Account. Plain grouped list; no glass.
 ## Milestones (from the programme)
 
 V4.1 Chats · V4.2 Conversation and composer · V4.3 Assistant and Devices · V4.4 Settings and polish. Each
-PR carries the evidence in [DESIGN_QA.md](DESIGN_QA.md).
+PR carries the evidence in [DESIGN_QA.md](https://github.com/GeneralKnowledge/ixOS/blob/main/docs/design/DESIGN_QA.md).

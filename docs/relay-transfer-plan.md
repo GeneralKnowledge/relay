@@ -394,4 +394,4 @@ Open since then:
   <https://tailscale.com/docs/features/taildrop>
 - Relay today: [examples/relay/README.md](../README.md),
   friction A16 to A19 and A26 to A27 in
-  [research/app-friction-log.md](../../../docs/research/app-friction-log.md)
+  [research/app-friction-log.md](https://github.com/GeneralKnowledge/ixOS/blob/main/docs/research/app-friction-log.md)

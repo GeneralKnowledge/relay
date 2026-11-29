@@ -7,7 +7,7 @@ retrying and without duplicates. It is built in brief PR 4 (Chat merge
 [step 3](relay-chat-merge.md#step-3-messages-between-trusted-devices-on-chat-core)),
 which now covers files as well as messages.
 
-Inputs: the [four transfer apps](../../../docs/research/experience/references/relay-transfer-peers.md)
+Inputs: the [four transfer apps](https://github.com/GeneralKnowledge/ixOS/blob/main/docs/research/experience/references/relay-transfer-peers.md)
 (#297, proposal 2: retry on presence, catch up after being apart), and
 Reuben's review of it (2026-11-17): share the scheduling and the durable
 queue, keep the message and file state machines separate, and answer six

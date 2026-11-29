@@ -2,7 +2,7 @@
 
 Relay's visual rules. They change how Relay looks, never what it does: trust, delivery and the network stay
 as the [audit](relay-audit-2026-11.md) and the other Relay docs describe them. Soundscape's
-[design.md](../../soundscape/docs/design.md) follows the same glass rules.
+[design.md](https://github.com/GeneralKnowledge/ixOS/blob/main/examples/soundscape/docs/design.md) follows the same glass rules.
 
 ## Liquid Glass (2026-11-24)
 
@@ -25,7 +25,7 @@ nothing to them.
 
 Relay's wrappers live in `Sources/AppHost/RelayGlass.swift`; the glass itself, its iOS 17 to 25 fallbacks and
 the `#if compiler(>=6.2)` / `#available(iOS 26.0, *)` checks are ForgeUI's (`forgeGlass`,
-`forgeGlassProminentButton`, `forgeMaterial`, [forgeui.md](../../../docs/forgeui.md#materials-and-motion)), so
+`forgeGlassProminentButton`, `forgeMaterial`, [forgeui.md](https://github.com/GeneralKnowledge/ixOS/blob/main/docs/forgeui.md#materials-and-motion)), so
 the app still builds with Xcode 16 and the deployment target stays iOS 17. Glass follows Reduce Transparency by
 itself; the fallbacks and the standard material turn solid under it. All seven chat animations (scroll to the
 newest message, New Messages appearing and going, jumping to a quoted reply and its highlight fading) are

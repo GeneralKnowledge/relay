@@ -10,7 +10,7 @@ build_number = "1"                  # CFBundleVersion; raise it for every upload
 
 [rust]
 # This app's own Rust crate: logic, state, persistence, networking.
-path = "rust"
+path = "../../crates/core"
 
 [build]
 ios_device = true

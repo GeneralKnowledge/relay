@@ -14,8 +14,8 @@ license = "MIT OR Apache-2.0"
 rust-version = "1.91"
 
 [workspace.dependencies]
-forge-net = { path = "../../../crates/forge-net" }
-forge-storage = { path = "../../../crates/forge-storage" }
+forge-net = { git = "https://github.com/GeneralKnowledge/ixOS", rev = "c230eae78679cb0329fc50c1bae9f40c34e1ca32" }
+forge-storage = { git = "https://github.com/GeneralKnowledge/ixOS", rev = "c230eae78679cb0329fc50c1bae9f40c34e1ca32" }
 chat-core = { path = "chat-core" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
