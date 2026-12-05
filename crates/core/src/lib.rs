@@ -34,7 +34,7 @@ mod migrate;
 mod model;
 mod node;
 mod outbox;
-mod presence;
+pub mod presence;
 mod record;
 mod resolver;
 pub mod rooms;
@@ -188,6 +188,10 @@ pub struct RelayCore {
     /// made here (in memory; Hellos, deliveries and status answers are
     /// saved in the record as `last_seen_ms`). For presence (`presence`).
     reached: Mutex<HashMap<String, i64>>,
+    /// When a check of each of the owner's devices last failed, by the
+    /// time it started (`check_presence`; in memory). Newer than `reached`
+    /// means offline.
+    unreached: Mutex<HashMap<String, i64>>,
     /// Whether the node's addresses are watched for network changes.
     watching_network: AtomicBool,
     /// Why each trusted device wasn't reached the last time Relay tried,
@@ -493,6 +497,7 @@ impl RelayCore {
             trust_offers: Arc::new(Mutex::new(VecDeque::new())),
             nearby: Mutex::new(HashMap::new()),
             reached: Mutex::new(HashMap::new()),
+            unreached: Mutex::new(HashMap::new()),
             problems: Mutex::new(HashMap::new()),
             watching_network: AtomicBool::new(false),
             device_stops: Mutex::new(HashMap::new()),
@@ -1028,6 +1033,7 @@ impl RelayCore {
     pub fn devices(&self) -> Vec<Device> {
         let nearby = lock(&self.nearby).clone();
         let reached = lock(&self.reached).clone();
+        let unreached = lock(&self.unreached).clone();
         let now = now_ms();
         let record = self.record.get();
         let name_of = |id: &str| {
@@ -1061,7 +1067,12 @@ impl RelayCore {
                     person: d.person.clone(),
                     nearby: is_nearby,
                     presence: if trusted {
-                        presence::presence(is_nearby, last_seen_ms, now)
+                        presence::presence(
+                            is_nearby,
+                            last_seen_ms,
+                            unreached.get(&d.endpoint_id).copied(),
+                            now,
+                        )
                     } else {
                         Presence::Offline
                     },
@@ -1718,6 +1729,99 @@ impl RelayCore {
         lock(&self.problems).remove(endpoint_id);
         lock(&self.reached).insert(endpoint_id.to_string(), now_ms());
         Ok(answer)
+    }
+}
+
+/// A device whose presence changed in one `check_presence`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PresenceChange {
+    pub endpoint_id: String,
+    pub name: String,
+    pub was: Presence,
+    pub now: Presence,
+}
+
+impl RelayCore {
+    /// M1's status exchange: asks each of the owner's own trusted devices
+    /// (not other people's) for its status, at once, and returns the ones
+    /// whose presence changed. A device that answers is reachable; one
+    /// that doesn't is offline from now, not five minutes later. A
+    /// listening daemon calls it every [`presence::CHECK_EVERY_SECS`].
+    /// Nothing is saved: presence is in memory, as it always was.
+    pub async fn check_presence(&self) -> Result<Vec<PresenceChange>, RelayError> {
+        let shown = |core: &Self| -> HashMap<String, (String, Presence)> {
+            core.devices()
+                .into_iter()
+                .filter(|d| d.trusted && d.person.is_none())
+                .map(|d| (d.endpoint_id, (d.name, d.presence)))
+                .collect()
+        };
+        let before = shown(self);
+        let node = self.node().await?;
+        self.watch_network(&node);
+        let mine: Vec<trust::SavedDevice> = self
+            .record
+            .get()
+            .devices
+            .listed()
+            .filter(|d| d.trust == SavedTrust::Trusted && d.person.is_none())
+            .cloned()
+            .collect();
+        let my_name = self.identity().name;
+        let started = now_ms();
+        let mut checks = Vec::new();
+        for saved in mine {
+            let check = self.dial(&saved).map(|(addr, _)| {
+                let node = Arc::clone(&self.node);
+                let my_name = my_name.clone();
+                code::TOKIO.spawn(async move {
+                    let node = node.get().await?;
+                    device::ask_status(&node, addr, my_name).await
+                })
+            });
+            checks.push((saved.endpoint_id, check));
+        }
+        for (id, check) in checks {
+            let answered = match check {
+                Some(running) => matches!(running.await, Ok(Ok(_))),
+                None => false,
+            };
+            if answered {
+                lock(&self.problems).remove(&id);
+                lock(&self.reached).insert(id.clone(), now_ms());
+                // Back after a cut: what waits for it goes now, not at the
+                // outbox's next backoff.
+                if self.record.get().waiting_for().contains(&id) {
+                    self.try_now(&id);
+                }
+            } else {
+                // Stamped when the check began, so a connection that
+                // worked meanwhile still counts.
+                lock(&self.unreached).insert(id, started);
+            }
+        }
+        // The daemon's round is also when the daily copy of relay.db is
+        // made, once a day (audit 2026-12, finding 2).
+        let _ = self
+            .rt
+            .command("daily-copy", |state| {
+                state.store.back_up_if_due();
+                Ok::<(), RelayError>(())
+            })
+            .await;
+        let after = shown(self);
+        Ok(after
+            .into_iter()
+            .filter_map(|(endpoint_id, (name, now))| {
+                let was = before.get(&endpoint_id).map(|(_, p)| *p)?;
+                (was != now).then_some(PresenceChange {
+                    endpoint_id,
+                    name,
+                    was,
+                    now,
+                })
+            })
+            .collect())
     }
 }
 

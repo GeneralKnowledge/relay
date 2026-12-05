@@ -41,8 +41,8 @@ task, then again as a service.
 | Discover peers | Built: mDNS/Bonjour on the network; Relay's lookup server away from it |
 | Authenticated connections | Built: iroh, by endpoint key |
 | Exchange device status | Built: `relay status <device>` |
-| Connected and disconnected states | Partly: presence (nearby / reachable / offline) is inferred from the last connection. To do: a light periodic status exchange between daemons, so both sides see a disconnect within a stated time, and `relay devices` / an event when it changes |
-| Reconnect after a network interruption | Trust is durable, so no re-pairing is ever needed; the outbox retries with backoff. To do: a test that cuts the link and proves both states and recovery |
+| Connected and disconnected states | Built: a listening daemon checks the owner's own devices every 30 s (`StatusAsk`); a disconnect shows within 60 s, and `relay listen` says when a device comes or goes |
+| Reconnect after a network interruption | Trust is durable, so no re-pairing is ever needed; the outbox retries with backoff, and a device back after a cut gets what waited at once. `tests/networking.rs` cuts the link and proves both states and recovery. To do: the real run across networks (NAT, a phone hotspot, a pulled cable) |
 
 **Acceptance:** two machines discover each other, exchange status and
 recover from a disconnect without manual re-pairing. Proved twice: an
@@ -87,6 +87,7 @@ device; automatic choice is "first that fits" and comes after.
 | Devices disappearing mid-task | Interrupted (never re-run by itself), OutcomeUnknown, reconciliation (W0 specification) |
 | Retry safely; prevent duplicate completion | A redelivered submission never creates a task again; a retry is an explicit item that starts attempt n+1 only after attempt n is final; no (origin, task, attempt) starts twice ([execution model](architecture/execution-model.md#lifecycle)) |
 | Useful failure information | The closed list of failures |
+| A damaged database | Built: daily copies of `relay.db` (last 7), and a damaged one comes back from the newest healthy copy; every commit is fully synced |
 
 **Acceptance:** restarting either machine, at any point in a task, doesn't
 corrupt the environment or lose task history (`tests/recovery`, plus a

@@ -59,3 +59,24 @@ jobs:
           sparse-checkout: scripts
       - name: Xcode project layout
         run: FORGE_WORKSPACE="$PWD/.ixos" .ixos/scripts/validate-xcode-project.sh "$PWD/apps/relay-iphone/Xcode/Relay.xcodeproj/project.pbxproj"
+
+  # The relay command on a Mac (audit 2026-12, finding 7): M1's second
+  # computer may be one. No Swift here; the iPhone app builds on Linux
+  # with xtool. A Mac contributes no compute (resource-model.md), so this
+  # proves the daemon, pairing, delivery and the tests, not enforcement.
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates/core -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: relay-core (clippy, tests)
+        run: |
+          cargo clippy --manifest-path crates/core/Cargo.toml --all-targets --features cli --locked -- -D warnings
+          cargo test --manifest-path crates/core/Cargo.toml --locked
+      - name: The relay command builds
+        run: cargo build --manifest-path crates/core/Cargo.toml --features cli --bin relay --locked

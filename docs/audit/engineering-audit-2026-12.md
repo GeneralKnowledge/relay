@@ -39,8 +39,21 @@ file others can read is made 0600 again), 6 (`deploy/relay.service`;
 `relay status` says whether the daemon listens), 13 (`audit.yml`; it found
 `url` 2.5.8 and `curve25519-dalek` 5.0.0, both updated; dalek 4.1.3 under
 spake2 stays, ignored with the reason in the workflow), and 7's hostname
-(read from the kernel, with the `hostname` command on macOS). The rest of
-7 (macOS CI, data folder, launchd) is still open.
+(read from the kernel, with the `hostname` command on macOS).
+
+**Fixed in the second batch:** 5 (`check_presence`: a listening daemon
+asks the owner's own devices every 30 s and a disconnect shows within
+60 s; a device that answers again gets what waited for it at once), 4's
+networking part (`tests/networking.rs` cuts the link by closing one
+device, proves both states, the bound, recovery with no re-pairing and
+exactly-once delivery), 2 (daily copies in `backups/`, the last 7 kept;
+a damaged database comes back from the newest healthy copy, with a notice
+saying how old it is), 3 (`synchronous = FULL` on `relay.db`), and 7's CI
+job (`macos` in `rust.yml`, first run at the switch to main). 10 was
+wrong: forge-storage already copies the database before any migration
+(`relay.v<n>.db`, by `VACUUM INTO`). Still open: 4's recovery suite
+(restarts at each step of a delivery), the real-network run, 7's data
+folder and launchd plist, 8, 14, 15.
 
 ## 1. The data folder and `relay.db` are readable by every local user (High)
 
@@ -214,7 +227,7 @@ asked for: a single enforcement interface with a Linux implementation
 and an honest "can't enforce" elsewhere. That is now written in
 [resource-model.md](../architecture/resource-model.md#one-enforcement-interface).
 
-## 10. No schema backup before a migration (Low)
+## 10. No schema backup before a migration (Low; wrong, see above)
 
 forge-storage migrates in one transaction and refuses a file from a newer
 build, which is right. But a migration that is wrong and commits cannot be

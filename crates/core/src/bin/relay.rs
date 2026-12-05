@@ -151,9 +151,10 @@ static LISTENING_SINCE: std::sync::OnceLock<Instant> = std::sync::OnceLock::new(
 fn daemon_line() -> String {
     match LISTENING_SINCE.get() {
         Some(since) => format!(
-            "Daemon: listening (pid {}, for {} min)\n",
+            "Daemon: listening (pid {}, for {} min); your devices are checked every {} s\n",
             std::process::id(),
-            since.elapsed().as_secs() / 60
+            since.elapsed().as_secs() / 60,
+            relay_core::presence::CHECK_EVERY_SECS
         ),
         None => "Daemon: not running; trusted devices can't reach this one \
                  (start it with `relay listen`, or `systemctl --user start relay`)\n"
@@ -949,6 +950,7 @@ fn listen(core: &Arc<RelayCore>, args: &[String]) -> Result<(), String> {
         ),
         Err(err) => println!("Waiting. Ctrl-C to stop. (Other terminals can't use it: {err}.)"),
     }
+    watch_presence(core.clone());
     let mut seen = core.transfers().first().map(|t| t.id).unwrap_or(0);
     let mut cursors = HashMap::new();
     watch_messages(core, &mut cursors, true);
@@ -972,6 +974,35 @@ fn listen(core: &Arc<RelayCore>, args: &[String]) -> Result<(), String> {
                 seen = t.id;
             }
         }
+    }
+}
+
+/// M1's status exchange while listening: checks this owner's other
+/// devices every `CHECK_EVERY_SECS` and says when one comes or goes.
+fn watch_presence(core: Arc<RelayCore>) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(relay_core::presence::CHECK_EVERY_SECS));
+        match block_on(core.check_presence()) {
+            Ok(changes) => {
+                for c in changes {
+                    println!(
+                        "{} is now {} (was {}).",
+                        c.name,
+                        presence_word(c.now),
+                        presence_word(c.was)
+                    );
+                }
+            }
+            Err(err) => eprintln!("relay: couldn't check your devices: {err}"),
+        }
+    });
+}
+
+fn presence_word(p: relay_core::Presence) -> &'static str {
+    match p {
+        relay_core::Presence::Nearby => "nearby",
+        relay_core::Presence::Reachable => "reachable",
+        relay_core::Presence::Offline => "offline",
     }
 }
 

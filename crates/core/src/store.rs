@@ -157,6 +157,67 @@ pub(crate) enum Found {
     /// What was saved couldn't be read; it was set aside at `kept`, and
     /// Relay starts again (the device key is kept).
     SetAside { kept: PathBuf, reason: String },
+    /// The database was damaged and set aside at `kept`; Relay went back
+    /// to its newest healthy daily copy, made at `copied_ms`.
+    Restored {
+        kept: PathBuf,
+        reason: String,
+        copied_ms: i64,
+    },
+}
+
+/// Where the daily copies of `relay.db` go, beside it.
+pub(crate) const BACKUPS: &str = "backups";
+/// How many daily copies are kept.
+const BACKUPS_KEPT: usize = 7;
+/// How old the newest copy may get before another is made.
+const BACKUP_EVERY_MS: i64 = 24 * 60 * 60 * 1000;
+
+/// The daily copies in `dir`, newest first, with when each was made.
+fn backups(dir: &Path) -> Vec<(i64, PathBuf)> {
+    let mut found: Vec<(i64, PathBuf)> = std::fs::read_dir(dir.join(BACKUPS))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let ms = name
+                .strip_prefix("relay-")?
+                .strip_suffix(".db")?
+                .parse()
+                .ok()?;
+            Some((ms, e.path()))
+        })
+        .collect();
+    found.sort_by_key(|b| std::cmp::Reverse(b.0));
+    found
+}
+
+/// Whether SQLite reads `path` as a whole database, opened read-only.
+fn healthy(path: &Path) -> bool {
+    let flags =
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    rusqlite::Connection::open_with_flags(path, flags)
+        .and_then(|c| c.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0)))
+        .is_ok_and(|verdict| verdict == "ok")
+}
+
+/// Puts the newest healthy copy in place of `relay.db` (which, with its
+/// WAL files, is already set aside). Returns when the copy was made.
+fn restore_newest(dir: &Path) -> Option<i64> {
+    let (copied_ms, copy) = backups(dir).into_iter().find(|(_, p)| healthy(p))?;
+    let db = dir.join(DB_FILE);
+    for side in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{side}", db.display()));
+    }
+    let partial = dir.join(format!("{DB_FILE}.restoring"));
+    std::fs::copy(&copy, &partial).ok()?;
+    std::fs::File::open(&partial)
+        .and_then(|f| f.sync_all())
+        .ok()?;
+    std::fs::rename(&partial, &db).ok()?;
+    let _ = std::fs::File::open(dir).and_then(|d| d.sync_all());
+    Some(copied_ms)
 }
 
 /// What the person should hear about how Relay's data was found, if
@@ -171,6 +232,25 @@ pub(crate) fn notice(found: &Found) -> Option<crate::record::SavedNotice> {
                 .into(),
             kept: vec![path(kept)],
         }),
+        Found::Restored {
+            kept, copied_ms, ..
+        } => {
+            let hours = (now_ms() - copied_ms).max(0) / (60 * 60 * 1000);
+            let age = match hours {
+                0 => "less than an hour".to_string(),
+                1 => "an hour".to_string(),
+                h => format!("{h} hours"),
+            };
+            Some(crate::record::SavedNotice {
+                message: format!(
+                    "Relay's saved data was damaged, so it went back to its daily copy from \
+                     {age} ago. Your trusted devices are as they were then; what changed \
+                     since may be missing, though other devices send again what still waits \
+                     for this one. The damaged data is kept on this device."
+                ),
+                kept: vec![path(kept)],
+            })
+        }
         Found::Moved { not_moved } if !not_moved.is_empty() => {
             let count = not_moved.len();
             let which = if count == 1 {
@@ -204,21 +284,47 @@ impl Store {
     /// the first open after the update. Returns the record as saved
     /// (`None` when there is none yet), and how it was found.
     pub fn open(dir: &Path) -> Result<(Self, Option<Record>, Found), RelayError> {
-        let (db, opened) = Database::open(dir.join(DB_FILE), MIGRATIONS)?;
-        let store = Self { db: Mutex::new(db) };
+        let (mut db, opened) = Database::open(dir.join(DB_FILE), MIGRATIONS)?;
         let mut found = match opened {
             Opened::Recovered { moved_to, reason } => {
                 forge_runtime::logging::warn!(
                     "relay's database couldn't be read and was set aside: {reason}"
                 );
-                Found::SetAside {
-                    kept: moved_to,
-                    reason,
+                // Back to the newest healthy daily copy, if there is one
+                // (audit 2026-12, finding 2); else start again, as before.
+                drop(db);
+                match restore_newest(dir) {
+                    Some(copied_ms) => {
+                        forge_runtime::logging::warn!("relay went back to its daily copy");
+                        db = Database::open(dir.join(DB_FILE), MIGRATIONS)?.0;
+                        Found::Restored {
+                            kept: moved_to,
+                            reason,
+                            copied_ms,
+                        }
+                    }
+                    None => {
+                        db = Database::open(dir.join(DB_FILE), MIGRATIONS)?.0;
+                        Found::SetAside {
+                            kept: moved_to,
+                            reason,
+                        }
+                    }
                 }
             }
             Opened::Created | Opened::Existing => Found::Nothing,
         };
+        // FULL, not forge-storage's NORMAL: Relay answers `Done` once an
+        // item is committed and the sender then drops it, so a commit must
+        // survive a power cut too (audit 2026-12, finding 3).
+        db.connection()
+            .execute_batch("PRAGMA synchronous = FULL;")
+            .map_err(|e| RelayError::Storage {
+                reason: format!("configure the database: {e}"),
+            })?;
+        let store = Self { db: Mutex::new(db) };
         if let Some(record) = store.load()? {
+            store.back_up_if_due();
             if found == Found::Nothing {
                 found = Found::Saved;
             }
@@ -274,11 +380,64 @@ impl Store {
         Ok((store, Some(record), Found::Moved { not_moved }))
     }
 
+    /// The `synchronous` setting in force, for its test.
+    #[cfg(test)]
+    fn synchronous(&self) -> i64 {
+        self.read(|c| c.query_row("PRAGMA synchronous", [], |r| r.get(0)))
+            .unwrap()
+    }
+
     /// A store in memory, for tests.
     #[cfg(test)]
     pub fn in_memory() -> Self {
         Self {
             db: Mutex::new(Database::in_memory(MIGRATIONS).expect("an in-memory database")),
+        }
+    }
+
+    /// Makes today's copy of the database in `backups/` beside it when the newest
+    /// is a day old (or there is none), keeping the last
+    /// [`BACKUPS_KEPT`]. `VACUUM INTO` writes a consistent copy, WAL
+    /// included, while Relay keeps running. A failure is logged and tried
+    /// again next time: a missing copy never stops Relay.
+    pub fn back_up_if_due(&self) {
+        let Some(dir) = lock(&self.db)
+            .path()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf)
+        else {
+            return;
+        };
+        let dir = dir.as_path();
+        let now = now_ms();
+        let existing = backups(dir);
+        if existing
+            .first()
+            .is_some_and(|(made, _)| (0..BACKUP_EVERY_MS).contains(&(now - made)))
+        {
+            return;
+        }
+        let folder = dir.join(BACKUPS);
+        let copy = folder.join(format!("relay-{now}.db"));
+        let partial = folder.join(format!("relay-{now}.db.partial"));
+        let made = std::fs::create_dir_all(&folder)
+            .map_err(|e| e.to_string())
+            .and_then(|()| {
+                self.read(|c| c.execute("VACUUM INTO ?1", [partial.to_string_lossy()]))
+                    .map_err(|e| e.to_string())
+            })
+            .and_then(|_| std::fs::rename(&partial, &copy).map_err(|e| e.to_string()));
+        match made {
+            Ok(()) => {
+                let _ = std::fs::File::open(&folder).and_then(|d| d.sync_all());
+                for (_, old) in backups(dir).into_iter().skip(BACKUPS_KEPT) {
+                    let _ = std::fs::remove_file(old);
+                }
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(&partial);
+                forge_runtime::logging::warn!("relay couldn't make its daily copy: {e}");
+            }
         }
     }
 
@@ -1027,6 +1186,107 @@ mod tests {
             .unwrap();
         assert!(store.read(|c| file_in_use(c, path)).unwrap());
         assert!(!store.read(|c| file_in_use(c, other)).unwrap());
+    }
+
+    /// A commit survives a power cut, not only a crash (finding 3).
+    #[test]
+    fn relay_db_syncs_every_commit_fully() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, _, _) = Store::open(dir.path()).unwrap();
+        assert_eq!(store.synchronous(), 2, "FULL");
+    }
+
+    /// A damaged relay.db goes back to the newest healthy daily copy,
+    /// trust and all, and the damaged file is kept (finding 2).
+    #[test]
+    fn a_damaged_database_comes_back_from_its_daily_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let record = Record {
+            device_id: "me".into(),
+            name: "laptop".into(),
+            ..Record::default()
+        };
+        {
+            let (store, _, found) = Store::open(dir.path()).unwrap();
+            assert_eq!(found, Found::Nothing);
+            store
+                .write(|c| save(c, &Record::default(), &record))
+                .unwrap();
+        }
+        // The next open has something to copy, and copies it once a day.
+        {
+            let (_store, saved, _) = Store::open(dir.path()).unwrap();
+            assert_eq!(saved.unwrap().name, "laptop");
+        }
+        assert_eq!(backups(dir.path()).len(), 1);
+        drop(Store::open(dir.path()).unwrap());
+        assert_eq!(backups(dir.path()).len(), 1, "one copy a day");
+
+        // A copy that is itself damaged is passed over for an older one.
+        let older = dir.path().join(BACKUPS).join("relay-1.db");
+        std::fs::copy(&backups(dir.path())[0].1, &older).unwrap();
+        let newest = dir
+            .path()
+            .join(BACKUPS)
+            .join(format!("relay-{}.db", now_ms() + 1));
+        std::fs::write(&newest, b"not a database at all, not even close").unwrap();
+
+        let db = dir.path().join(DB_FILE);
+        let mut bytes = std::fs::read(&db).unwrap();
+        bytes[..100].fill(0x5a);
+        std::fs::write(&db, bytes).unwrap();
+
+        let (_store, saved, found) = Store::open(dir.path()).unwrap();
+        assert_eq!(saved.expect("the record from the copy").name, "laptop");
+        let Found::Restored { kept, .. } = &found else {
+            panic!("restored, not {found:?}")
+        };
+        assert!(kept.exists(), "the damaged file is kept");
+        let said = notice(&found).unwrap();
+        assert!(said.message.contains("daily copy"), "{}", said.message);
+    }
+
+    /// With no copy to go back to, Relay starts again, as before.
+    #[test]
+    fn a_damaged_database_with_no_copy_starts_again() {
+        let dir = tempfile::tempdir().unwrap();
+        drop(Store::open(dir.path()).unwrap());
+        std::fs::write(
+            dir.path().join(DB_FILE),
+            b"not a database at all, not even close",
+        )
+        .unwrap();
+        let (_store, saved, found) = Store::open(dir.path()).unwrap();
+        assert!(saved.is_none());
+        assert!(matches!(found, Found::SetAside { .. }), "{found:?}");
+    }
+
+    /// Only the last week of copies is kept.
+    #[test]
+    fn only_the_newest_copies_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join(BACKUPS);
+        std::fs::create_dir_all(&folder).unwrap();
+        for day in 1..=10i64 {
+            std::fs::write(folder.join(format!("relay-{day}.db")), b"old").unwrap();
+        }
+        let (store, _, _) = Store::open(dir.path()).unwrap();
+        store
+            .write(|c| {
+                save(
+                    c,
+                    &Record::default(),
+                    &Record {
+                        name: "x".into(),
+                        ..Record::default()
+                    },
+                )
+            })
+            .unwrap();
+        store.back_up_if_due();
+        let left = backups(dir.path());
+        assert_eq!(left.len(), BACKUPS_KEPT);
+        assert!(left[0].0 > 10, "today's copy is the newest");
     }
 
     #[test]
