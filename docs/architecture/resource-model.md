@@ -81,6 +81,58 @@ measures, not a scheduler's preference.
 - **iPhone:** never contributes compute. It reports its own status and
   manages the others.
 
+### One enforcement interface
+
+The daemon never calls cgroups, `setrlimit` or a macOS API directly. It
+asks one interface, and each platform implements it. Callers can't tell
+the platforms apart except by what each says it can enforce.
+
+```rust
+/// What this platform can hold a task to, measured, not hoped for.
+pub struct Enforceable {
+    pub cpu_share: bool,      // a hard quota (cgroup cpu.max)
+    pub memory_max: bool,     // a hard ceiling with a contained OOM kill
+    pub process_count: bool,  // pids.max
+    pub total_budget: bool,   // all tasks together under one limit
+}
+
+pub trait Enforcer: Send + Sync {
+    /// What can be enforced here, and why not for the rest
+    /// (shown in `relay status` and sent in the resource report).
+    fn enforceable(&self) -> (Enforceable, Vec<String>);
+    /// Starts a worker process inside its own limits. Fails, never
+    /// degrades, when asked for a limit `enforceable` says it can't hold.
+    fn start(&self, task: &TaskLimits, command: WorkerCommand) -> Result<Running, EnforceError>;
+    /// Changes a running task's limits (raising or lowering takes effect at once).
+    fn adjust(&self, task: &Running, limits: &TaskLimits) -> Result<(), EnforceError>;
+    /// Measured use so far: CPU time, peak memory, process count.
+    fn usage(&self, task: &Running) -> Result<Usage, EnforceError>;
+    /// Stops the whole task, every process in it.
+    fn stop(&self, task: &Running) -> Result<(), EnforceError>;
+}
+```
+
+- **Linux:** `CgroupEnforcer`, everything `true` when the service has a
+  delegated cgroup v2 subtree (above); all `false`, with the reason
+  "cgroup v2 delegation is off", when it hasn't.
+- **macOS:** `NoEnforcer` until a real mechanism exists: everything
+  `false`, reason "macOS has no hard CPU quota for a process tree". The
+  Mac joins, reports its status and manages; it offers no compute. If a
+  later mechanism holds only some limits (for example memory through a
+  per-process limit), that field turns `true` and only tasks that need
+  nothing more are offered there.
+- **iPhone and Android:** `NoEnforcer` always: they manage, they never
+  execute.
+- **Tests:** a fake enforcer that records calls, so the scheduler's rules
+  ("refuse a task this device can't hold", "the smaller of the two
+  budgets") are tested on any machine, and the Linux enforcer's own test
+  runs where cgroups are delegated.
+
+The resource report carries `enforceable`, so a requester sees which
+limits a device can hold before it asks, and a device that can hold none
+is never offered work. This is the "advertise only what can be enforced"
+rule in code.
+
 The M2 acceptance test measures it: a CPU-bound test task on device B with
 a 5% limit, sampled from `cpu.stat` over a minute, stays within the limit
 (with a stated tolerance), and raising or lowering the limit while it runs

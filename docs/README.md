@@ -27,6 +27,7 @@ the folders when they are next changed.
 ## Security
 
 - [Threat model](security/threat-model.md)
+- [Engineering audit, December 2026](audit/engineering-audit-2026-12.md): defects with fixes and the milestone each blocks
 - [Audit, November 2026](relay-audit-2026-11.md)
 - [Product and architecture review, November 2026](relay-review-2026-11.md)
 
