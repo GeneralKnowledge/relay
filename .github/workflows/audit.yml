@@ -1,0 +1,32 @@
+name: Dependency audit
+
+# Known vulnerabilities in the locked dependencies (RustSec advisories).
+# Its own workflow, so a new advisory flags the branch without blocking
+# unrelated PRs; it also runs weekly, since advisories appear between PRs.
+on:
+  push:
+    branches: [main]
+    paths: ["**/Cargo.lock", "**/Cargo.toml", ".github/workflows/audit.yml"]
+  pull_request:
+    paths: ["**/Cargo.lock", "**/Cargo.toml", ".github/workflows/audit.yml"]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      # RUSTSEC-2026-0620 is in curve25519-dalek's AVX-512 backend, which
+      # 4.x builds only on nightly; Relay builds on the pinned stable
+      # toolchain. 4.1.3 stays until spake2 moves to curve25519-dalek 5.
+      - name: relay-core
+        run: cargo audit --file crates/core/Cargo.lock --ignore RUSTSEC-2026-0620
+      - name: Messaging workspace
+        run: cargo audit --file crates/messaging/Cargo.lock

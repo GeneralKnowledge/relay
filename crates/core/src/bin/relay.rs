@@ -113,10 +113,52 @@ fn data_dir() -> PathBuf {
 }
 
 fn open() -> Result<Arc<RelayCore>, RelayError> {
-    let host = std::fs::read_to_string("/etc/hostname")
+    RelayCore::new(data_dir().to_string_lossy().into_owned(), host_name())
+}
+
+/// The computer's name, for a new device's first name: the kernel's
+/// hostname on Linux and macOS alike (a Mac has no /etc/hostname).
+fn host_name() -> String {
+    let from = |path: &str| std::fs::read_to_string(path).ok();
+    let found = from("/proc/sys/kernel/hostname")
+        .or_else(|| from("/etc/hostname"))
+        .or_else(|| {
+            std::process::Command::new("hostname")
+                .arg("-s")
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .and_then(|o| String::from_utf8(o.stdout).ok())
+        })
         .map(|h| h.trim().to_string())
-        .unwrap_or_else(|_| "Linux".into());
-    RelayCore::new(data_dir().to_string_lossy().into_owned(), host)
+        .filter(|h| !h.is_empty());
+    found.unwrap_or_else(|| {
+        if cfg!(target_os = "macos") {
+            "Mac".into()
+        } else {
+            "Linux".into()
+        }
+    })
+}
+
+/// When this process became the listener (`relay listen`): `relay status`
+/// answered by it says the daemon runs, and since when.
+static LISTENING_SINCE: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+
+/// Whether the daemon runs, for `relay status`. A command run while
+/// `relay listen` holds the data is answered by the listener itself, so a
+/// process that isn't the listener knows nothing listens.
+fn daemon_line() -> String {
+    match LISTENING_SINCE.get() {
+        Some(since) => format!(
+            "Daemon: listening (pid {}, for {} min)\n",
+            std::process::id(),
+            since.elapsed().as_secs() / 60
+        ),
+        None => "Daemon: not running; trusted devices can't reach this one \
+                 (start it with `relay listen`, or `systemctl --user start relay`)\n"
+            .into(),
+    }
 }
 
 fn run(args: Vec<String>) -> Result<(), String> {
@@ -312,6 +354,7 @@ fn shared(core: &RelayCore, command: &str, rest: &[String]) -> Option<Result<Str
         "status" if rest.is_empty() => (|| {
             let service = block_on(core.device_service()).map_err(|e| e.to_string())?;
             out += &format!("{}  {}\n", core.identity().name, service.endpoint_id);
+            out += &daemon_line();
             out += &format!("Connections: {}\n", mode_name(core.connection_mode()));
             let s = core.servers();
             out += &format!(
@@ -884,6 +927,7 @@ fn listen(core: &Arc<RelayCore>, args: &[String]) -> Result<(), String> {
     };
     // Trusted devices reach this one on iroh while it listens.
     let service = block_on(core.device_service()).map_err(|e| e.to_string())?;
+    let _ = LISTENING_SINCE.set(Instant::now());
     let mdns = mdns_sd::ServiceDaemon::new().map_err(|e| e.to_string())?;
     if let Err(err) = advertise_device(&mdns, service.port, &service.endpoint_id) {
         eprintln!("relay: trusted devices won't find this one: {err}");

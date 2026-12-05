@@ -1,0 +1,33 @@
+# The Relay daemon (`relay listen`) as a systemd user service, so it runs
+# at login (or at boot, with lingering) and restarts when it fails.
+#
+# Install, as the user whose Relay this is:
+#   install -m 755 relay ~/.local/bin/relay
+#   install -m 644 relay.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now relay
+#   loginctl enable-linger "$USER"     # keep it running with nobody logged in
+#   relay status                        # "Daemon: listening"
+#   journalctl --user -u relay -f
+#
+# Its data is Relay's usual folder (~/.local/share/forge-relay, or
+# RELAY_DATA), private to the user. Other `relay` commands run while it
+# listens are handed to it over relay.sock.
+
+[Unit]
+Description=Relay daemon (this device in your Relay network)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/relay listen
+Restart=on-failure
+RestartSec=5
+# Everything it writes is for this user alone.
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+# M2 runs each task in a child cgroup of this service:
+# Delegate=cpu memory pids
+
+[Install]
+WantedBy=default.target

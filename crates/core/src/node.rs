@@ -622,6 +622,7 @@ pub(crate) fn device_key(dir: &Path) -> Result<SecretKey, RelayError> {
             let bytes: [u8; 32] = bytes.try_into().map_err(|_| RelayError::Corrupt {
                 reason: format!("{KEY_FILE} isn't a key"),
             })?;
+            keep_key_private(&path)?;
             return Ok(SecretKey::from_bytes(&bytes));
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -641,7 +642,34 @@ pub(crate) fn device_key(dir: &Path) -> Result<SecretKey, RelayError> {
     file.write_all(&bytes).map_err(file_error)?;
     file.sync_all().map_err(file_error)?;
     std::fs::rename(&temporary, &path).map_err(file_error)?;
+    // The rename itself must survive a power cut, or the next start makes
+    // a new identity that no other device trusts.
+    #[cfg(unix)]
+    std::fs::File::open(dir)
+        .and_then(|d| d.sync_all())
+        .map_err(file_error)?;
     Ok(SecretKey::from_bytes(&bytes))
+}
+
+/// A key file others can read (copied in, or made by an older build under
+/// a loose umask) is closed to them again before it is used.
+fn keep_key_private(path: &Path) -> Result<(), RelayError> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(path)
+            .map_err(file_error)?
+            .permissions()
+            .mode();
+        if mode & 0o077 != 0 {
+            log::warn!("device key: {KEY_FILE} was readable by others; made private");
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+                .map_err(file_error)?;
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
 }
 
 pub(crate) fn file_error(e: impl std::fmt::Display) -> RelayError {
@@ -781,6 +809,20 @@ mod tests {
                 .mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_key_others_can_read_is_made_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let first = device_key(dir.path()).unwrap();
+        let path = dir.path().join(KEY_FILE);
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let again = device_key(dir.path()).unwrap();
+        assert_eq!(first.public(), again.public());
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
     }
 
     #[test]

@@ -32,6 +32,16 @@ in the code or, where marked **reproduced**, run.
 
 What holds up well is listed at the end.
 
+**Fixed since (M0 batch, Reuben's go 2026-12-05):** 1 and 11 (the data
+folder is made 0700 on every open, and the service unit sets
+`UMask=0077`), 12 (the folder is synced after the key's rename; a key
+file others can read is made 0600 again), 6 (`deploy/relay.service`;
+`relay status` says whether the daemon listens), 13 (`audit.yml`; it found
+`url` 2.5.8 and `curve25519-dalek` 5.0.0, both updated; dalek 4.1.3 under
+spake2 stays, ignored with the reason in the workflow), and 7's hostname
+(read from the kernel, with the `hostname` command on macOS). The rest of
+7 (macOS CI, data folder, launchd) is still open.
+
 ## 1. The data folder and `relay.db` are readable by every local user (High)
 
 **Reproduced.** With the usual umask 022, `RELAY_DATA=$T/fr relay name`

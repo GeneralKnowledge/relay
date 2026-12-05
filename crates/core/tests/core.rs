@@ -28,6 +28,27 @@ fn eventually(what: &str, check: impl Fn() -> bool) {
     }
 }
 
+/// Other users on the machine can't read Relay's data: a new folder is
+/// made 0700, and one left open (an older build, a loose umask) is closed
+/// on the next open (audit 2026-12, finding 1).
+#[cfg(unix)]
+#[test]
+fn the_data_folder_is_private_to_its_user() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let dir = tempfile::tempdir().unwrap();
+    let fresh = device(&dir, "fresh");
+    assert_eq!(mode(&dir.path().join("fresh")), 0o700);
+    fresh.shutdown();
+
+    let open_folder = dir.path().join("older");
+    std::fs::create_dir(&open_folder).unwrap();
+    std::fs::set_permissions(&open_folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let older = device(&dir, "older");
+    assert_eq!(mode(&open_folder), 0o700);
+    older.shutdown();
+}
+
 #[test]
 fn identity_survives_a_restart() {
     let dir = tempfile::tempdir().unwrap();

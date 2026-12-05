@@ -297,6 +297,38 @@ impl RelayCore {
     }
 }
 
+/// Makes Relay's data folder private to this user: created 0700, and an
+/// existing one closed to group and others on every open. Everything
+/// inside (the database, its WAL files, the device key, the control
+/// socket, received files) is then out of other local users' reach,
+/// whatever the umask (audit 2026-12, findings 1 and 11).
+pub(crate) fn private_folder(path: &std::path::Path) -> Result<(), RelayError> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(path)
+            .map_err(node::file_error)?;
+        let mode = std::fs::metadata(path)
+            .map_err(node::file_error)?
+            .permissions()
+            .mode();
+        if mode & 0o077 != 0 {
+            log::info!("relay: closing the data folder to other users");
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).map_err(
+                |e| RelayError::File {
+                    reason: format!("Relay's data folder is open to other users and couldn't be made private: {e}"),
+                },
+            )?;
+        }
+    }
+    #[cfg(not(unix))]
+    std::fs::create_dir_all(path).map_err(node::file_error)?;
+    Ok(())
+}
+
 #[uniffi::export]
 impl RelayCore {
     /// Opens Relay's data in `data_directory` (created if missing), holding
@@ -330,6 +362,7 @@ impl RelayCore {
         default_servers: RelayServers,
     ) -> Result<Arc<Self>, RelayError> {
         forge_runtime::logging::init();
+        private_folder(std::path::Path::new(&data_directory))?;
         let directory = DataDirectory::open(&data_directory)?;
         // One database (P3); the JSON files move into it on the first open.
         let (store, saved, found) = store::Store::open(directory.path())?;

@@ -22,7 +22,7 @@ Establish the standalone project and its core contracts.
 |---|---|
 | The standalone repository, building and testing on its own | The move ([migration/ixos-extraction.md](migration/ixos-extraction.md)) |
 | Device identity and membership model | Written: [device-model.md](architecture/device-model.md). The environment key is proposed there, not built |
-| The daemon's responsibilities | Written: [overview](architecture/overview.md#the-software). `relay listen` is the daemon; to do: a systemd unit (`deploy/relay.service`) so it runs at boot and restarts on failure, and `relay status` saying whether the service runs |
+| The daemon's responsibilities | Written: [overview](architecture/overview.md#the-software). `relay listen` is the daemon; `deploy/relay.service` runs it as a systemd user service that restarts on failure, and `relay status` says whether it listens |
 | Protocol for device status and resource announcements | Status exists (`StatusAsk`/`Status` on `forge-relay/device/1`); to do: write it down under `protocols/`, and the resource report's shape from [resource-model.md](architecture/resource-model.md) |
 | How local state is persisted | Decided and built: `relay.db`, SQLite, one transaction for what belongs together |
 | Security boundaries between owner, device and resource permissions | Written: [threat-model.md](security/threat-model.md) |
