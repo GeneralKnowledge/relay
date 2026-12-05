@@ -222,6 +222,10 @@ fn a_revoked_device_is_refused_and_codes_never_restore_it() {
     block_on(phone.set_pairing_policy(PairingPolicy::PairAutomatically)).unwrap();
     block_on(phone.revoke_device(laptop_id.clone())).unwrap();
     assert!(!phone.devices()[0].trusted);
+    // Kept outside the database too, so going back to an older copy of it
+    // can't undo the revocation.
+    let log = std::fs::read_to_string(dir.path().join("phone").join("revocations.log")).unwrap();
+    assert_eq!(log, format!("revoke {laptop_id}\n"));
 
     // Its trusted connection is refused.
     sees(&laptop, &phone);

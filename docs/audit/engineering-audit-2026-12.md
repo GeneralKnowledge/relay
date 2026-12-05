@@ -51,7 +51,11 @@ a damaged database comes back from the newest healthy copy, with a notice
 saying how old it is), 3 (`synchronous = FULL` on `relay.db`), and 7's CI
 job (`macos` in `rust.yml`, first run at the switch to main). 10 was
 wrong: forge-storage already copies the database before any migration
-(`relay.v<n>.db`, by `VACUUM INTO`). Still open: 4's recovery suite
+(`relay.v<n>.db`, by `VACUUM INTO`). Going back to a copy never undoes a revocation: every revocation (and
+re-trust) is also appended, synced, to `revocations.log` before it is
+committed, and a restore revokes again each device whose last entry there
+is a revocation (Reuben's rollback point, 2026-12-05; pool policy needs
+the same rule when the Workshop stack moves over). Still open: 4's recovery suite
 (restarts at each step of a delivery), the real-network run, 7's data
 folder and launchd plist, 8, 14, 15.
 

@@ -41,6 +41,7 @@ use serde::Serialize;
 use crate::device_chat::{device_conversation, LogFile};
 use crate::model::RelayError;
 use crate::record::Record;
+use crate::trust::SavedTrust;
 
 /// The database's file in Relay's data directory.
 pub(crate) const DB_FILE: &str = "relay.db";
@@ -277,6 +278,57 @@ pub(crate) fn notice(found: &Found) -> Option<crate::record::SavedNotice> {
 /// Relay's database.
 pub(crate) struct Store {
     db: Mutex<Database>,
+    /// The folder `relay.db` is in (`None` in memory): where the
+    /// revocations log lives.
+    dir: Option<PathBuf>,
+}
+
+/// Revocations, kept outside the database as well, one line each
+/// (`revoke <endpoint id>`, `trust <endpoint id>`), so going back to an
+/// older daily copy never brings a revoked device back (audit 2026-12,
+/// the rollback point in Reuben's review of 2026-12-05).
+pub(crate) const REVOCATIONS: &str = "revocations.log";
+
+/// The lines a change from `before` to `after` adds to the log: devices
+/// revoked, and revoked devices the person trusted again.
+fn standing_changes(before: &Record, after: &Record) -> Vec<String> {
+    after
+        .devices
+        .list
+        .iter()
+        .filter_map(|d| {
+            let was = before.devices.standing(&d.endpoint_id);
+            match d.trust {
+                SavedTrust::Revoked if was != Some(SavedTrust::Revoked) => {
+                    Some(format!("revoke {}", d.endpoint_id))
+                }
+                SavedTrust::Trusted if was == Some(SavedTrust::Revoked) => {
+                    Some(format!("trust {}", d.endpoint_id))
+                }
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// The devices whose last word in the log is `revoke`.
+fn revoked_in_log(dir: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(dir.join(REVOCATIONS)).unwrap_or_default();
+    let mut last: HashMap<&str, bool> = HashMap::new();
+    for line in text.lines() {
+        match line.split_once(' ') {
+            Some(("revoke", id)) => last.insert(id.trim(), true),
+            Some(("trust", id)) => last.insert(id.trim(), false),
+            _ => None,
+        };
+    }
+    let mut ids: Vec<String> = last
+        .into_iter()
+        .filter(|(_, revoked)| *revoked)
+        .map(|(id, _)| id.to_string())
+        .collect();
+    ids.sort();
+    ids
 }
 
 impl Store {
@@ -322,8 +374,14 @@ impl Store {
             .map_err(|e| RelayError::Storage {
                 reason: format!("configure the database: {e}"),
             })?;
-        let store = Self { db: Mutex::new(db) };
-        if let Some(record) = store.load()? {
+        let store = Self {
+            db: Mutex::new(db),
+            dir: Some(dir.to_path_buf()),
+        };
+        if let Some(mut record) = store.load()? {
+            if matches!(found, Found::Restored { .. }) {
+                record = store.revoke_again(record)?;
+            }
             store.back_up_if_due();
             if found == Found::Nothing {
                 found = Found::Saved;
@@ -392,6 +450,7 @@ impl Store {
     pub fn in_memory() -> Self {
         Self {
             db: Mutex::new(Database::in_memory(MIGRATIONS).expect("an in-memory database")),
+            dir: None,
         }
     }
 
@@ -439,6 +498,52 @@ impl Store {
                 forge_runtime::logging::warn!("relay couldn't make its daily copy: {e}");
             }
         }
+    }
+
+    /// Writes what `before` to `after` revokes (or trusts again) to the
+    /// revocations log, synced, before the change is committed: a failure
+    /// stops the change, and a change that then fails to commit leaves at
+    /// most a revocation that didn't happen, which only ever fails closed.
+    pub fn note_standing(&self, before: &Record, after: &Record) -> Result<(), RelayError> {
+        let Some(dir) = &self.dir else {
+            return Ok(());
+        };
+        let lines = standing_changes(before, after);
+        if lines.is_empty() {
+            return Ok(());
+        }
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join(REVOCATIONS))
+            .map_err(crate::node::file_error)?;
+        file.write_all((lines.join("\n") + "\n").as_bytes())
+            .and_then(|()| file.sync_all())
+            .map_err(crate::node::file_error)
+    }
+
+    /// After going back to a daily copy: revokes again each device the log
+    /// says was revoked last and the copy still trusts.
+    fn revoke_again(&self, record: Record) -> Result<Record, RelayError> {
+        let Some(dir) = &self.dir else {
+            return Ok(record);
+        };
+        let mut next = record.clone();
+        let mut count = 0;
+        for id in revoked_in_log(dir) {
+            if next.devices.standing(&id) == Some(SavedTrust::Trusted) && next.devices.revoke(&id) {
+                count += 1;
+            }
+        }
+        if count == 0 {
+            return Ok(record);
+        }
+        forge_runtime::logging::warn!(
+            "relay revoked {count} devices again after going back to its copy"
+        );
+        self.write(|c| save(c, &record, &next))?;
+        Ok(next)
     }
 
     /// Runs `work` in one transaction: all of it is saved, or none.
@@ -1246,6 +1351,56 @@ mod tests {
         assert!(said.message.contains("daily copy"), "{}", said.message);
     }
 
+    /// Going back to a daily copy never undoes a revocation made after it:
+    /// the log beside the database revokes the device again. A device the
+    /// person trusted again after revoking it is left as the copy has it.
+    #[test]
+    fn a_restored_copy_never_brings_back_a_revoked_device() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut trusting = Record {
+            name: "laptop".into(),
+            ..Record::default()
+        };
+        trusting.devices.trust("thief", "stolen phone", 1);
+        trusting.devices.trust("friend", "tablet", 1);
+        {
+            let (store, _, _) = Store::open(dir.path()).unwrap();
+            store
+                .write(|c| save(c, &Record::default(), &trusting))
+                .unwrap();
+        }
+        // Today's copy trusts both.
+        drop(Store::open(dir.path()).unwrap());
+        assert_eq!(backups(dir.path()).len(), 1);
+        // Then the phone is stolen and revoked; the tablet is revoked and
+        // trusted again.
+        {
+            let (store, _, _) = Store::open(dir.path()).unwrap();
+            let mut next = trusting.clone();
+            next.devices.revoke("thief");
+            next.devices.revoke("friend");
+            store.note_standing(&trusting, &next).unwrap();
+            store.write(|c| save(c, &trusting, &next)).unwrap();
+            let mut again = next.clone();
+            again.devices.trust("friend", "tablet", 2);
+            store.note_standing(&next, &again).unwrap();
+            store.write(|c| save(c, &next, &again)).unwrap();
+        }
+        let db = dir.path().join(DB_FILE);
+        let mut bytes = std::fs::read(&db).unwrap();
+        bytes[..100].fill(0x5a);
+        std::fs::write(&db, bytes).unwrap();
+
+        let (store, saved, found) = Store::open(dir.path()).unwrap();
+        assert!(matches!(found, Found::Restored { .. }), "{found:?}");
+        let saved = saved.unwrap();
+        assert_eq!(saved.devices.standing("thief"), Some(SavedTrust::Revoked));
+        assert_eq!(saved.devices.standing("friend"), Some(SavedTrust::Trusted));
+        // And it is saved so, not only in memory.
+        let again = store.load().unwrap().unwrap();
+        assert_eq!(again.devices.standing("thief"), Some(SavedTrust::Revoked));
+    }
+
     /// With no copy to go back to, Relay starts again, as before.
     #[test]
     fn a_damaged_database_with_no_copy_starts_again() {
@@ -1402,7 +1557,10 @@ mod tests {
         // conversation written, nothing committed.
         {
             let (db, _) = Database::open(dir.path().join(DB_FILE), MIGRATIONS).unwrap();
-            let store = Store { db: Mutex::new(db) };
+            let store = Store {
+                db: Mutex::new(db),
+                dir: None,
+            };
             let conv = device_conversation("phone");
             let ended: Result<(), RelayError> = store.write(|c| {
                 save(c, &Record::default(), &record)?;

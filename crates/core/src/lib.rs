@@ -142,6 +142,7 @@ fn change_record<T>(
     let (value, changed) = store.write(|c| {
         let mut conversations = device_chat::Conversations::new(c);
         let value = edit(&mut next, &mut conversations)?;
+        store.note_standing(record, &next)?;
         store::save(c, record, &next)?;
         Ok((value, conversations.changed()))
     })?;
